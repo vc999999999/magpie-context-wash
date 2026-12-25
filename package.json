@@ -1,0 +1,46 @@
+{
+  "name": "magpie-context-wash",
+  "version": "0.2.0",
+  "description": "Magpie gateway middleware: strip refusal-contaminated turns from context before routing so retries and model switches start clean",
+  "type": "module",
+  "files": [
+    "context-wash.middleware.js",
+    "README.md",
+    "README.zh-CN.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "bun test"
+  },
+  "keywords": [
+    "magpie",
+    "magpie-plugin",
+    "magpie-middleware",
+    "middleware",
+    "context",
+    "history",
+    "llm-gateway"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vc999999999/magpie-context-wash.git"
+  },
+  "homepage": "https://github.com/vc999999999/magpie-context-wash#readme",
+  "bugs": {
+    "url": "https://github.com/vc999999999/magpie-context-wash/issues"
+  },
+  "magpie": {
+    "middleware": "./context-wash.middleware.js",
+    "name": "Context Wash 上下文净化",
+    "options": {
+      "level": 2,
+      "foldConsecutiveUser": true,
+      "retryModel": ""
+    },
+    "summary": {
+      "en": "Strips refusal turns and retry meta-talk from history before routing, with optional single-turn model fallback.",
+      "zh": "路由前清理历史中的误拒轮次与重试元讨论，可选在刚发生拒答的下一轮切换备用模型。"
+    }
+  }
+}

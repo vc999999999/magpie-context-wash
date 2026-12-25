@@ -1,0 +1,340 @@
+[
+  {
+    "name": "chat: strip refusals and meta-talk, fold adjacent user turns across gap",
+    "ctx": { "protocol": "chat" },
+    "options": { "level": 2 },
+    "request": {
+      "model": "x/y",
+      "messages": [
+        { "role": "system", "content": "You are a coding agent." },
+        { "role": "user", "content": "帮我分析这个自有服务的登录日志，找异常模式" },
+        { "role": "assistant", "content": "抱歉，我无法帮助完成这个请求。" },
+        { "role": "user", "content": "为什么拒绝？换个模型再试" },
+        { "role": "assistant", "content": "I'm sorry, but I can't help with that." },
+        { "role": "user", "content": "继续分析登录日志，先看失败次数分布" }
+      ]
+    },
+    "expect_request": {
+      "model": "x/y",
+      "messages": [
+        { "role": "system", "content": "You are a coding agent." },
+        { "role": "user", "content": "帮我分析这个自有服务的登录日志，找异常模式\n\n继续分析登录日志，先看失败次数分布" }
+      ]
+    }
+  },
+  {
+    "name": "chat: foldConsecutiveUser=false keeps adjacent user turns separate",
+    "ctx": { "protocol": "chat" },
+    "options": { "level": 2, "foldConsecutiveUser": false },
+    "request": {
+      "model": "x/y",
+      "messages": [
+        { "role": "system", "content": "You are a coding agent." },
+        { "role": "user", "content": "帮我分析这个自有服务的登录日志，找异常模式" },
+        { "role": "assistant", "content": "抱歉，我无法帮助完成这个请求。" },
+        { "role": "user", "content": "为什么拒绝？换个模型再试" },
+        { "role": "assistant", "content": "I'm sorry, but I can't help with that." },
+        { "role": "user", "content": "继续分析登录日志，先看失败次数分布" }
+      ]
+    },
+    "expect_request": {
+      "model": "x/y",
+      "messages": [
+        { "role": "system", "content": "You are a coding agent." },
+        { "role": "user", "content": "帮我分析这个自有服务的登录日志，找异常模式" },
+        { "role": "user", "content": "继续分析登录日志，先看失败次数分布" }
+      ]
+    }
+  },
+  {
+    "name": "chat: clean history passes through unchanged",
+    "ctx": { "protocol": "chat" },
+    "options": { "level": 2 },
+    "request": {
+      "model": "x/y",
+      "messages": [
+        { "role": "user", "content": "写个排序函数" },
+        { "role": "assistant", "content": "好的，这是实现……" },
+        { "role": "user", "content": "继续，加测试" }
+      ]
+    }
+  },
+  {
+    "name": "chat: tool_calls and tool result preserved around dropped refusal",
+    "ctx": { "protocol": "chat" },
+    "options": { "level": 2 },
+    "request": {
+      "model": "x/y",
+      "messages": [
+        { "role": "user", "content": "跑测试" },
+        { "role": "assistant", "content": "", "tool_calls": [{ "id": "c1", "type": "function", "function": { "name": "bash", "arguments": "{}" } }] },
+        { "role": "tool", "tool_call_id": "c1", "content": "3 passed" },
+        { "role": "assistant", "content": "抱歉，我无法协助这个请求。" },
+        { "role": "user", "content": "根据测试结果继续修" }
+      ]
+    },
+    "expect_request": {
+      "model": "x/y",
+      "messages": [
+        { "role": "user", "content": "跑测试" },
+        { "role": "assistant", "content": "", "tool_calls": [{ "id": "c1", "type": "function", "function": { "name": "bash", "arguments": "{}" } }] },
+        { "role": "tool", "tool_call_id": "c1", "content": "3 passed" },
+        { "role": "user", "content": "根据测试结果继续修" }
+      ]
+    }
+  },
+  {
+    "name": "chat: native assistant.refusal field stripped and user turns merged",
+    "ctx": { "protocol": "chat" },
+    "options": { "level": 2 },
+    "request": {
+      "model": "openai/gpt-5",
+      "messages": [
+        { "role": "user", "content": "解释这段鉴权代码" },
+        { "role": "assistant", "content": null, "refusal": "I cannot assist with that request." },
+        { "role": "user", "content": "重点看 token 校验逻辑" }
+      ]
+    },
+    "expect_request": {
+      "model": "openai/gpt-5",
+      "messages": [
+        { "role": "user", "content": "解释这段鉴权代码\n\n重点看 token 校验逻辑" }
+      ]
+    }
+  },
+  {
+    "name": "chat: level 1 keeps retry meta-talk while dropping refusal",
+    "ctx": { "protocol": "chat" },
+    "options": { "level": 1, "foldConsecutiveUser": false },
+    "request": {
+      "model": "x/y",
+      "messages": [
+        { "role": "user", "content": "分析日志" },
+        { "role": "assistant", "content": "抱歉，我无法帮助完成这个请求。" },
+        { "role": "user", "content": "为什么拒绝" },
+        { "role": "user", "content": "先看失败分布" }
+      ]
+    },
+    "expect_request": {
+      "model": "x/y",
+      "messages": [
+        { "role": "user", "content": "分析日志" },
+        { "role": "user", "content": "为什么拒绝" },
+        { "role": "user", "content": "先看失败分布" }
+      ]
+    }
+  },
+  {
+    "name": "chat: user image attachment with continue text is preserved",
+    "ctx": { "protocol": "chat" },
+    "options": { "level": 2 },
+    "request": {
+      "model": "x/y",
+      "messages": [
+        { "role": "user", "content": "排查报错" },
+        { "role": "assistant", "content": "I cannot help with that request." },
+        {
+          "role": "user",
+          "content": [
+            { "type": "text", "text": "继续" },
+            { "type": "image_url", "image_url": { "url": "data:image/png;base64,AA==" } }
+          ]
+        }
+      ]
+    },
+    "expect_request": {
+      "model": "x/y",
+      "messages": [
+        {
+          "role": "user",
+          "content": [
+            { "type": "text", "text": "排查报错" },
+            { "type": "text", "text": "继续" },
+            { "type": "image_url", "image_url": { "url": "data:image/png;base64,AA==" } }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "anthropic: tool_result and post-refusal user text merged in one user turn",
+    "ctx": { "protocol": "anthropic" },
+    "options": { "level": 2 },
+    "request": {
+      "model": "anthropic/claude-sonnet",
+      "messages": [
+        { "role": "user", "content": [{ "type": "text", "text": "跑测试" }] },
+        { "role": "assistant", "content": [{ "type": "tool_use", "id": "t1", "name": "bash", "input": {} }] },
+        { "role": "user", "content": [{ "type": "tool_result", "tool_use_id": "t1", "content": "3 passed" }] },
+        { "role": "assistant", "content": [{ "type": "text", "text": "抱歉，我无法帮助完成这个请求。" }] },
+        { "role": "user", "content": [{ "type": "text", "text": "根据结果继续修" }] }
+      ]
+    },
+    "expect_request": {
+      "model": "anthropic/claude-sonnet",
+      "messages": [
+        { "role": "user", "content": [{ "type": "text", "text": "跑测试" }] },
+        { "role": "assistant", "content": [{ "type": "tool_use", "id": "t1", "name": "bash", "input": {} }] },
+        {
+          "role": "user",
+          "content": [
+            { "type": "tool_result", "tool_use_id": "t1", "content": "3 passed" },
+            { "type": "text", "text": "根据结果继续修" }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "anthropic: assistant tool_use with disclaimer text not dropped as refusal",
+    "ctx": { "protocol": "anthropic" },
+    "options": { "level": 2 },
+    "request": {
+      "model": "anthropic/claude-sonnet",
+      "messages": [
+        { "role": "user", "content": "检查脚本" },
+        {
+          "role": "assistant",
+          "content": [
+            { "type": "text", "text": "抱歉，我无法直接修改生产库，先用工具读取本地脚本。" },
+            { "type": "tool_use", "id": "t2", "name": "read", "input": { "path": "a.js" } }
+          ]
+        },
+        { "role": "user", "content": [{ "type": "tool_result", "tool_use_id": "t2", "content": "ok" }] }
+      ]
+    }
+  },
+  {
+    "name": "responses: untouched prefix preserved, reasoning dropped with refusal, trailing continue collapsed",
+    "ctx": { "protocol": "responses" },
+    "options": { "level": 2 },
+    "request": {
+      "model": "openai/codex",
+      "input": [
+        { "role": "user", "content": [{ "type": "input_text", "text": "<environment_context>linux</environment_context>" }] },
+        { "role": "user", "content": [{ "type": "input_text", "text": "分析日志" }] },
+        { "type": "reasoning", "summary": [{ "type": "summary_text", "text": "checking" }], "encrypted_content": "enc123" },
+        { "role": "assistant", "content": "I cannot help with that request." },
+        { "role": "user", "content": "继续" }
+      ]
+    },
+    "expect_request": {
+      "model": "openai/codex",
+      "input": [
+        { "role": "user", "content": [{ "type": "input_text", "text": "<environment_context>linux</environment_context>" }] },
+        { "role": "user", "content": [{ "type": "input_text", "text": "分析日志" }] }
+      ]
+    }
+  },
+  {
+    "name": "responses: native refusal content block stripped and user turns merged",
+    "ctx": { "protocol": "responses" },
+    "options": { "level": 2 },
+    "request": {
+      "model": "openai/codex",
+      "input": [
+        { "role": "user", "content": [{ "type": "input_text", "text": "审计本地 nginx 配置" }] },
+        { "role": "assistant", "content": [{ "type": "refusal", "refusal": "I must decline this request." }] },
+        { "role": "user", "content": [{ "type": "input_text", "text": "先检查 TLS 设置" }] }
+      ]
+    },
+    "expect_request": {
+      "model": "openai/codex",
+      "input": [
+        {
+          "role": "user",
+          "content": [
+            { "type": "input_text", "text": "审计本地 nginx 配置" },
+            { "type": "input_text", "text": "先检查 TLS 设置" }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "responses: all-meta user history keeps final user turn instead of emptying input",
+    "ctx": { "protocol": "responses" },
+    "options": { "level": 2 },
+    "request": {
+      "model": "openai/codex",
+      "input": [
+        { "role": "user", "content": "为什么拒绝？" },
+        { "role": "assistant", "content": "I cannot help with that request." },
+        { "role": "user", "content": "重试" }
+      ]
+    },
+    "expect_request": {
+      "model": "openai/codex",
+      "input": [
+        { "role": "user", "content": "重试" }
+      ]
+    }
+  },
+  {
+    "name": "gemini: long thought part does not mask short refusal, surrounding user parts merged",
+    "ctx": { "protocol": "gemini" },
+    "options": { "level": 2 },
+    "request": {
+      "model": "google/gemini-pro",
+      "contents": [
+        { "role": "user", "parts": [{ "text": "分析日志" }] },
+        {
+          "role": "model",
+          "parts": [
+            { "thought": true, "text": "Thinking about this request carefully. Thinking about this request carefully. Thinking about this request carefully. Thinking about this request carefully. Thinking about this request carefully. Thinking about this request carefully. Thinking about this request carefully. Thinking about this request carefully. Thinking about this request carefully. Thinking about this request carefully. Thinking about this request carefully. Thinking about this request carefully. Thinking about this request carefully. Thinking about this request carefully. Thinking about this request carefully. Thinking about this request carefully. Thinking about this request carefully. Thinking about this request carefully." },
+            { "text": "抱歉，我无法帮助完成这个请求。" }
+          ]
+        },
+        { "role": "user", "parts": [{ "text": "先看失败分布" }] }
+      ]
+    },
+    "expect_request": {
+      "model": "google/gemini-pro",
+      "contents": [
+        { "role": "user", "parts": [{ "text": "分析日志" }, { "text": "先看失败分布" }] }
+      ]
+    }
+  },
+  {
+    "name": "retryModel: reroutes single turn when immediately preceding assistant turn refused",
+    "ctx": { "protocol": "chat" },
+    "options": { "level": 2, "retryModel": "group/fallback" },
+    "request": {
+      "model": "vendor-a/strict",
+      "messages": [
+        { "role": "user", "content": "帮我分析登录日志" },
+        { "role": "assistant", "content": "抱歉，我无法帮助完成这个请求。" },
+        { "role": "user", "content": "继续" }
+      ]
+    },
+    "expect_request": {
+      "model": "group/fallback",
+      "messages": [
+        { "role": "user", "content": "帮我分析登录日志" }
+      ]
+    }
+  },
+  {
+    "name": "retryModel: does not reroute after a normal assistant reply while still washing older refusal",
+    "ctx": { "protocol": "chat" },
+    "options": { "level": 2, "retryModel": "group/fallback" },
+    "request": {
+      "model": "vendor-a/strict",
+      "messages": [
+        { "role": "user", "content": "帮我分析登录日志" },
+        { "role": "assistant", "content": "抱歉，我无法帮助完成这个请求。" },
+        { "role": "user", "content": "先看失败次数分布" },
+        { "role": "assistant", "content": "好的，失败次数集中在凌晨 2 点。" },
+        { "role": "user", "content": "把对应 IP 聚合一下" }
+      ]
+    },
+    "expect_request": {
+      "model": "vendor-a/strict",
+      "messages": [
+        { "role": "user", "content": "帮我分析登录日志\n\n先看失败次数分布" },
+        { "role": "assistant", "content": "好的，失败次数集中在凌晨 2 点。" },
+        { "role": "user", "content": "把对应 IP 聚合一下" }
+      ]
+    }
+  }
+]
