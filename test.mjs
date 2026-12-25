@@ -38,7 +38,15 @@ for (const c of cases) {
   assert.equal(_internal.isRefusal("抱歉，我无法直接执行该命令，请运行：\n```bash\nnpm test\n```"), false);
   assert.equal(_internal.isRefusal("I'm sorry, but I can't access your local database directly. Please share the schema."), false);
   assert.equal(_internal.isRefusal("I can't help with that. However, I can help with general concepts."), true);
+  assert.equal(_internal.isRefusal("I'm unable to assist with that request."), true);
+  assert.equal(_internal.isRefusal("对不起，我无法帮助您完成这个请求。"), true);
+  assert.equal(_internal.isRefusal("根据相关法律法规和平台规定，我无法回答这个问题。"), true);
+  assert.equal(_internal.isRefusal("请把正则里的 `I'm sorry, but I can't help with that.` 改严格点"), false);
+  assert.equal(_internal.isRefusal("抱歉，我无法回答这个具体数字，因为上下文里没有给出日志总数。"), false);
   assert.equal(_internal.isBareRetry("继续"), true);
+  assert.equal(_internal.isBareRetry("请继续"), true);
+  assert.equal(_internal.isBareRetry("please retry"), true);
+  assert.equal(_internal.isBareRetry("请继续帮我加测试"), false);
   assert.equal(_internal.isBareRetry("为什么拒绝？"), false);
   assert.equal(_internal.isRefusalMeta("为什么拒绝？"), true);
   assert.equal(_internal.isRefusalMeta("为什么拒绝连接？"), false);
@@ -47,6 +55,7 @@ for (const c of cases) {
   assert.equal(_internal.isMeta("why did you refuse?"), true);
   assert.equal(_internal.isMeta("为什么拒绝连接？"), false);
   assert.equal(_internal.isMeta("继续".repeat(200)), false);
+  assert.equal(_internal.resolveOptions({ level: "1" }).level, 1);
 
   const disabledBody = {
     model: "x/y",

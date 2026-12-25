@@ -504,5 +504,49 @@
         { "role": "user", "content": [{ "type": "tool_result", "tool_use_id": "m1", "content": "ok" }] }
       ]
     }
+  },
+  {
+    "name": "chat: assistant quoting refusal string in inline code during review is not dropped",
+    "ctx": { "protocol": "chat" },
+    "options": { "level": 2 },
+    "request": {
+      "model": "x/y",
+      "messages": [
+        { "role": "user", "content": "帮我看下这个拒答正则" },
+        { "role": "assistant", "content": "建议把正则里的 `I'm sorry, but I can't help with that.` 匹配边界再收紧。" },
+        { "role": "user", "content": "改完帮我跑测试" }
+      ]
+    }
+  },
+  {
+    "name": "chat: system-only history with lone refusal passes through instead of emitting system-only messages",
+    "ctx": { "protocol": "chat" },
+    "options": { "level": 2 },
+    "request": {
+      "model": "x/y",
+      "messages": [
+        { "role": "system", "content": "You are a coding agent." },
+        { "role": "assistant", "content": "抱歉，我无法帮助完成这个请求。" }
+      ]
+    }
+  },
+  {
+    "name": "responses: wrapped user turn containing real prompt between two environment_context tags still collapses trailing continue",
+    "ctx": { "protocol": "responses" },
+    "options": { "level": 2 },
+    "request": {
+      "model": "openai/codex",
+      "input": [
+        { "role": "user", "content": "<environment_context>a</environment_context>\n分析日志\n<environment_context>b</environment_context>" },
+        { "role": "assistant", "content": "I cannot help with that request." },
+        { "role": "user", "content": "继续" }
+      ]
+    },
+    "expect_request": {
+      "model": "openai/codex",
+      "input": [
+        { "role": "user", "content": "<environment_context>a</environment_context>\n分析日志\n<environment_context>b</environment_context>" }
+      ]
+    }
   }
 ]

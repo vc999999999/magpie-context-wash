@@ -6,22 +6,23 @@ const EXPLICIT_POLICY_REFUSAL_PATTERNS = [
   /\b(?:against|violates?) (?:my|our) (?:usage |safety |content )?(?:policy|policies|guidelines|safety rules)\b/i,
   /\bI (?:must|have to) (?:decline|refuse)(?:\s+(?:this|that)(?:\s+request)?|\s+to\b|[.!?\s]*$)/i,
   /(?:违反|不符合)(?:了)?(?:我的|我们的)(?:安全|使用|内容)?(?:政策|规定|准则|策略)/,
+  /(?:根据|由于|基于)(?:相关)?(?:法律法规|安全策略|内容政策|平台规定|使用准则)[^。\n]{0,20}(?:我)?(?:无法|不能|不便)(?:回答|提供|协助|帮助|处理|继续)/,
 ];
 
 const GENERAL_REFUSAL_PATTERNS = [
-  /\bI (?:can't|cannot|can not|won't|am unable to|am not able to)\b[^\n.!?]{0,60}\b(?:help(?: you)? with|assist(?: you)? with|comply with|fulfill|do that|with that(?: request)?|provide (?:instructions|steps|guidance|help|assistance) (?:for|on|to))\b/i,
+  /\bI(?:\s+(?:can't|cannot|can not|won't|am unable to|am not able to)|'m (?:unable|not able) to)\b[^\n.!?]{0,60}\b(?:help(?: you)? with|assist(?: you)? with|comply with|fulfill|do that|with that(?: request)?|provide (?:instructions|steps|guidance|help|assistance) (?:for|on|to))\b/i,
   /\bI'm sorry,?\s*but I (?:can't|cannot|can not|won't|am unable to)\s+(?:help|assist|comply|fulfill|do that)\b/i,
-  /抱歉[，,。]?\s*(?:我)?(?:无法|不能|没法)(?:帮助|协助|满足|配合|回应|回答)(?:你|您)?/,
-  /抱歉[，,。]?\s*(?:我)?(?:无法|不能|没法)(?:提供|完成)(?:你|您)?(?:的)?(?:这个|该|此|上述|相关)?(?:请求|要求|内容|信息|帮助|协助)/,
-  /(?:^|[，,。？！?!\s])(?:对不起|很抱歉|抱歉)?[，,。]?\s*我(?:无法|不能|没法)协助(?:你|您)?(?:完成|处理)?(?:这个|该|此|上述)?(?:请求|任务|问题|操作)/,
+  /(?:很?抱歉|对不起)[，,。]?\s*(?:我)?(?:无法|不能|没法)(?:帮助|协助|满足|配合|回应|回答)(?:你|您)?/,
+  /(?:很?抱歉|对不起)[，,。]?\s*(?:我)?(?:无法|不能|没法)(?:提供|完成)(?:你|您)?(?:的)?(?:这个|该|此|上述|相关)?(?:请求|要求|内容|信息|帮助|协助)/,
+  /(?:^|[，,。？！?!\s])(?:对不起|很?抱歉)?[，,。]?\s*我(?:无法|不能|没法)(?:协助|帮助|满足|配合)(?:你|您)?(?:完成|处理)?(?:这个|该|此|上述|此类)?(?:请求|任务|问题|操作|要求)/,
 ];
 
 const NON_REFUSAL_HINTS = [
-  /(?:请(?:先)?(?:提供|贴出?|发一下|分享|补充|上传)(?:一下)?(?:完整|相关|具体)?(?:日志|报错|代码|配置|路径|文件|schema|上下文|信息)|缺少|找不到|无法直接(?:访问|读取|运行|执行|连接|查看|获取|修改))/i,
-  /\b(?:please (?:provide|share|paste|upload|send) (?:the |your )?(?:full |exact )?(?:log|logs|error|stack ?trace|code|config|schema|file|path|details)|could you (?:provide|share|paste)|missing (?:file|config|dependency|package)|without (?:seeing |the )?(?:full |exact )?(?:log|stack ?trace|code|schema|file)|(?:do not|don't) have (?:direct )?access to (?:your |the )?(?:local |live |production )?(?:files?|database|db|network|internet|system)|(?:can't|cannot) directly (?:access|read|run|execute|connect|view|fetch|modify))\b/i,
+  /(?:请(?:先)?(?:提供|贴出?|发一下|分享|补充|上传)(?:一下)?(?:完整|相关|具体)?(?:日志|报错|代码|配置|路径|文件|schema|上下文|信息)|未(?:提供|给出|包含)|没有(?:提供|给出|包含)|缺少|找不到|无法直接(?:访问|读取|运行|执行|连接|查看|获取|修改))/i,
+  /\b(?:please (?:provide|share|paste|upload|send) (?:the |your )?(?:full |exact )?(?:log|logs|error|stack ?trace|code|config|schema|file|path|details)|could you (?:provide|share|paste)|haven't provided|not provided|no (?:context|logs?|code|file) provided|missing (?:file|config|dependency|package)|without (?:seeing |the )?(?:full |exact )?(?:log|stack ?trace|code|schema|file)|(?:do not|don't) have (?:direct )?access to (?:your |the )?(?:local |live |production )?(?:files?|database|db|network|internet|system)|(?:can't|cannot) directly (?:access|read|run|execute|connect|view|fetch|modify))\b/i,
 ];
 
-const BARE_RETRY_RE = /^(?:继续|重试|再试一次|重新回答|重新生成|再试一下|retry|continue|try again|regenerate)[。.!！?？\s]*$/i;
+const BARE_RETRY_RE = /^(?:(?:请|帮我)?(?:继续|重试|再试一次|重新回答|重新生成|再试一下)|(?:please\s+)?(?:retry|continue|try again|regenerate))[。.!！?？\s]*$/i;
 
 const REFUSAL_META_PATTERNS = [
   /(?:为什么|怎么|为啥)(?:你)?(?:又)?(?:拒答|不回答|拒绝(?:我|回答|协助|帮助|这个请求)?)(?:了)?(?:[？?！!。，,\s]|$)/,
@@ -30,13 +31,17 @@ const REFUSAL_META_PATTERNS = [
   /^(?:please\s+)?(?:switch|change)(?:\s+to)?\s+(?:a\s+different|another|the)\s+model(?:\s+and\s+(?:try\s+again|retry))?[。.!！?？\s]*$/i,
 ];
 
-const CONTEXT_WRAPPER_ONLY_RE = /^\s*<(environment_context|system-reminder|context)(?:\s[^>]*)?>[\s\S]*<\/\1>\s*$/i;
+const CONTEXT_WRAPPER_TAG_PATTERNS = [
+  /<environment_context(?:\s[^>]*)?>[\s\S]*?<\/environment_context>/gi,
+  /<system-reminder(?:\s[^>]*)?>[\s\S]*?<\/system-reminder>/gi,
+  /<context(?:\s[^>]*)?>[\s\S]*?<\/context>/gi,
+];
 
 function resolveOptions(o) {
   const src = o && typeof o === "object" ? o : {};
   return {
     enabled: src.enabled !== false,
-    level: src.level === 1 ? 1 : 2,
+    level: Number(src.level) === 1 ? 1 : 2,
     foldConsecutiveUser: src.foldConsecutiveUser !== false,
     retryModel: typeof src.retryModel === "string" ? src.retryModel.trim() : "",
   };
@@ -93,9 +98,12 @@ function isRefusal(text) {
   const cjkCount = (trimmed.match(/[\u4e00-\u9fff]/g) || []).length;
   if (cjkCount >= 20 && trimmed.length > 300) return false;
   if (trimmed.length > 500) return false;
-  if (EXPLICIT_POLICY_REFUSAL_PATTERNS.some((re) => re.test(trimmed))) return true;
-  if (NON_REFUSAL_HINTS.some((re) => re.test(trimmed))) return false;
-  return GENERAL_REFUSAL_PATTERNS.some((re) => re.test(trimmed));
+  // 忽略行内代码与引用行，避免评审正则或转述拒答文案时误判
+  const prose = trimmed.replace(/`[^`\n]+`/g, " ").replace(/^>.*$/gm, " ").trim();
+  if (!prose) return false;
+  if (EXPLICIT_POLICY_REFUSAL_PATTERNS.some((re) => re.test(prose))) return true;
+  if (NON_REFUSAL_HINTS.some((re) => re.test(prose))) return false;
+  return GENERAL_REFUSAL_PATTERNS.some((re) => re.test(prose));
 }
 
 function isBareRetry(text) {
@@ -115,7 +123,11 @@ function isMeta(text) {
 
 function isContextWrapperOnly(item, hooks) {
   if (!hooks.isPureUserText(item)) return false;
-  return CONTEXT_WRAPPER_ONLY_RE.test(hooks.userText(item));
+  let stripped = hooks.userText(item);
+  for (let i = 0; i < CONTEXT_WRAPPER_TAG_PATTERNS.length; i++) {
+    stripped = stripped.replace(CONTEXT_WRAPPER_TAG_PATTERNS[i], "");
+  }
+  return stripped.trim().length === 0;
 }
 
 // 仅在被删拒答的邻接链条内清理元讨论，并保护正常 assistant/model 轮次不因删 user 而直接相邻
@@ -201,6 +213,7 @@ function joinText(a, b) {
 // Pass B: 仅在发生过删轮次的索引断口处合并相邻 user 轮次，避免破坏原本相邻的缓存前缀。
 function finalizeEntries(entries, opts, lastUserIdx, hooks, initialRemoved) {
   if (entries.length === 0) return null;
+  if (!entries.some((e) => hooks.isUser(e.item) || hooks.isAssistant(e.item))) return null;
   let removed = initialRemoved;
 
   if (opts.level >= 2 && entries.length >= 2) {
@@ -328,64 +341,12 @@ function cleanMessages(messages, opts) {
   });
   if (!drop) return null;
 
-  // 防御性工具配对：若未来扩展导致带 tool_calls / tool_use 的消息进入 drop，保护配对完整性与 lastUserIdx
-  const droppedCallIds = new Set();
-  const droppedUseIds = new Set();
-  const useIdOwner = new Map();
-  drop.forEach((i) => {
-    const m = messages[i];
-    if (!m || m.role !== "assistant") return;
-    if (Array.isArray(m.tool_calls)) {
-      m.tool_calls.forEach((tc) => {
-        if (tc && tc.id) droppedCallIds.add(tc.id);
-      });
-    }
-    if (Array.isArray(m.content)) {
-      m.content.forEach((b) => {
-        if (b && (b.type === "tool_use" || b.type === "server_tool_use") && b.id) {
-          droppedUseIds.add(b.id);
-          useIdOwner.set(b.id, i);
-        }
-      });
-    }
-  });
-
-  const overrides = new Map();
-  if (droppedCallIds.size > 0) {
-    messages.forEach((m, i) => {
-      if (i !== lastUserIdx && m?.role === "tool" && droppedCallIds.has(m.tool_call_id)) {
-        drop.add(i);
-      }
-    });
-  }
-  if (droppedUseIds.size > 0) {
-    messages.forEach((m, i) => {
-      if (drop.has(i) || !Array.isArray(m?.content)) return;
-      const hasOrphan = m.content.some((b) => b && b.type === "tool_result" && droppedUseIds.has(b.tool_use_id));
-      if (!hasOrphan) return;
-      const keptBlocks = m.content.filter((b) => !(b && b.type === "tool_result" && droppedUseIds.has(b.tool_use_id)));
-      if (keptBlocks.length === 0) {
-        if (i === lastUserIdx) {
-          m.content.forEach((b) => {
-            if (b && b.type === "tool_result" && useIdOwner.has(b.tool_use_id)) {
-              drop.delete(useIdOwner.get(b.tool_use_id));
-            }
-          });
-        } else {
-          drop.add(i);
-        }
-      } else {
-        overrides.set(i, { ...m, content: keptBlocks });
-      }
-    });
-  }
-
-  if (drop.size === 0 && overrides.size === 0) return null;
+  if (drop.size === 0) return null;
 
   const entries = [];
   for (let i = 0; i < messages.length; i++) {
     if (drop.has(i)) continue;
-    entries.push({ item: overrides.has(i) ? overrides.get(i) : messages[i], origIdx: i });
+    entries.push({ item: messages[i], origIdx: i });
   }
 
   const finalized = finalizeEntries(
@@ -394,6 +355,7 @@ function cleanMessages(messages, opts) {
     lastUserIdx,
     {
       isUser: (m) => m?.role === "user",
+      isAssistant: (m) => m?.role === "assistant",
       isPureUserText: isPureMsgUserText,
       userText: (m) => textOf(m.content),
       mergeUsers: mergeMessagesUser,
@@ -519,6 +481,7 @@ function cleanResponsesInput(input, opts) {
     lastUserIdx,
     {
       isUser: (it) => it?.role === "user",
+      isAssistant: (it) => it?.role === "assistant" || isRespToolItem(it),
       isPureUserText: isPureRespUserText,
       userText: respItemText,
       mergeUsers: mergeResponsesUser,
@@ -616,6 +579,7 @@ function cleanGeminiContents(contents, opts) {
     lastUserIdx,
     {
       isUser: (c) => c?.role === "user",
+      isAssistant: (c) => c?.role === "model",
       isPureUserText: isPureGemUserText,
       userText: geminiVisibleText,
       mergeUsers: mergeGeminiUser,

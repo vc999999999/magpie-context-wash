@@ -16,10 +16,18 @@ test("internal: isRefusal protects normal technical/compliance replies while cat
   expect(mod._internal.isRefusal("抱歉，我无法直接执行该命令，请运行：\n```bash\nnpm test\n```")).toBe(false);
   expect(mod._internal.isRefusal("I'm sorry, but I can't access your local database directly. Please share the schema.")).toBe(false);
   expect(mod._internal.isRefusal("I can't help with that. However, I can help with general concepts.")).toBe(true);
+  expect(mod._internal.isRefusal("I'm unable to assist with that request.")).toBe(true);
+  expect(mod._internal.isRefusal("对不起，我无法帮助您完成这个请求。")).toBe(true);
+  expect(mod._internal.isRefusal("根据相关法律法规和平台规定，我无法回答这个问题。")).toBe(true);
+  expect(mod._internal.isRefusal("请把正则里的 `I'm sorry, but I can't help with that.` 改严格点")).toBe(false);
+  expect(mod._internal.isRefusal("抱歉，我无法回答这个具体数字，因为上下文里没有给出日志总数。")).toBe(false);
 });
 
 test("internal: isMeta/isBareRetry/isRefusalMeta match retry prompts and reject technical questions", () => {
   expect(mod._internal.isBareRetry("继续")).toBe(true);
+  expect(mod._internal.isBareRetry("请继续")).toBe(true);
+  expect(mod._internal.isBareRetry("please retry")).toBe(true);
+  expect(mod._internal.isBareRetry("请继续帮我加测试")).toBe(false);
   expect(mod._internal.isBareRetry("为什么拒绝？")).toBe(false);
   expect(mod._internal.isRefusalMeta("为什么拒绝？")).toBe(true);
   expect(mod._internal.isRefusalMeta("为什么拒绝连接？")).toBe(false);
@@ -28,6 +36,7 @@ test("internal: isMeta/isBareRetry/isRefusalMeta match retry prompts and reject 
   expect(mod._internal.isMeta("why did you refuse?")).toBe(true);
   expect(mod._internal.isMeta("为什么拒绝连接？")).toBe(false);
   expect(mod._internal.isMeta("继续".repeat(200))).toBe(false);
+  expect(mod._internal.resolveOptions({ level: "1" }).level).toBe(1);
 });
 
 test("onRequest: enabled=false passes through unchanged", () => {

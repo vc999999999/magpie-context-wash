@@ -1,6 +1,6 @@
 {
   "name": "magpie-context-wash",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Magpie gateway middleware: strip refusal-contaminated turns from context before routing so retries and model switches start clean",
   "type": "module",
   "files": [
