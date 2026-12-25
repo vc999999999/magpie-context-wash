@@ -336,5 +336,173 @@
         { "role": "user", "content": "把对应 IP 聚合一下" }
       ]
     }
+  },
+  {
+    "name": "chat: historical normal continue between good turns is preserved when later refusal occurs",
+    "ctx": { "protocol": "chat" },
+    "options": { "level": 2 },
+    "request": {
+      "model": "x/y",
+      "messages": [
+        { "role": "user", "content": "实现解析器" },
+        { "role": "assistant", "content": "前半段代码实现如下。" },
+        { "role": "user", "content": "继续" },
+        { "role": "assistant", "content": "后半段代码实现如下。" },
+        { "role": "user", "content": "检查登录日志" },
+        { "role": "assistant", "content": "抱歉，我无法帮助完成这个请求。" },
+        { "role": "user", "content": "先统计失败次数" }
+      ]
+    },
+    "expect_request": {
+      "model": "x/y",
+      "messages": [
+        { "role": "user", "content": "实现解析器" },
+        { "role": "assistant", "content": "前半段代码实现如下。" },
+        { "role": "user", "content": "继续" },
+        { "role": "assistant", "content": "后半段代码实现如下。" },
+        { "role": "user", "content": "检查登录日志\n\n先统计失败次数" }
+      ]
+    }
+  },
+  {
+    "name": "gemini: historical normal continue preserved to keep user/model alternation intact",
+    "ctx": { "protocol": "gemini" },
+    "options": { "level": 2 },
+    "request": {
+      "model": "google/gemini-pro",
+      "contents": [
+        { "role": "user", "parts": [{ "text": "写模块 A" }] },
+        { "role": "model", "parts": [{ "text": "这是第一部分。" }] },
+        { "role": "user", "parts": [{ "text": "继续" }] },
+        { "role": "model", "parts": [{ "text": "这是第二部分。" }] },
+        { "role": "user", "parts": [{ "text": "检查日志" }] },
+        { "role": "model", "parts": [{ "text": "抱歉，我无法帮助完成这个请求。" }] },
+        { "role": "user", "parts": [{ "text": "统计错误码" }] }
+      ]
+    },
+    "expect_request": {
+      "model": "google/gemini-pro",
+      "contents": [
+        { "role": "user", "parts": [{ "text": "写模块 A" }] },
+        { "role": "model", "parts": [{ "text": "这是第一部分。" }] },
+        { "role": "user", "parts": [{ "text": "继续" }] },
+        { "role": "model", "parts": [{ "text": "这是第二部分。" }] },
+        { "role": "user", "parts": [{ "text": "检查日志" }, { "text": "统计错误码" }] }
+      ]
+    }
+  },
+  {
+    "name": "chat: technical question about connection refused after refusal is not dropped as meta or popped by Pass A",
+    "ctx": { "protocol": "chat" },
+    "options": { "level": 2 },
+    "request": {
+      "model": "x/y",
+      "messages": [
+        { "role": "user", "content": "排查 nginx 502" },
+        { "role": "assistant", "content": "抱歉，我无法帮助完成这个请求。" },
+        { "role": "user", "content": "为什么拒绝连接？" }
+      ]
+    },
+    "expect_request": {
+      "model": "x/y",
+      "messages": [
+        { "role": "user", "content": "排查 nginx 502\n\n为什么拒绝连接？" }
+      ]
+    }
+  },
+  {
+    "name": "chat: short capability/missing-info reply and fenced code reply are not dropped as refusals",
+    "ctx": { "protocol": "chat" },
+    "options": { "level": 2 },
+    "request": {
+      "model": "x/y",
+      "messages": [
+        { "role": "user", "content": "帮我运行构建" },
+        { "role": "assistant", "content": "抱歉，我无法完成构建，因为缺少 package.json，请贴出路径。" },
+        { "role": "user", "content": "怎么在本地跑测试" },
+        { "role": "assistant", "content": "I can't run commands directly. Run this locally:\n```bash\nnode test.mjs\n```" },
+        { "role": "user", "content": "好的" }
+      ]
+    }
+  },
+  {
+    "name": "chat: assistant multimodal image output with short disclaimer is preserved",
+    "ctx": { "protocol": "chat" },
+    "options": { "level": 2 },
+    "request": {
+      "model": "x/y",
+      "messages": [
+        { "role": "user", "content": "画个架构图" },
+        {
+          "role": "assistant",
+          "content": [
+            { "type": "text", "text": "I cannot assist with that exact style, here is a draft." },
+            { "type": "image_url", "image_url": { "url": "data:image/png;base64,AA==" } }
+          ]
+        },
+        { "role": "user", "content": "把文字放大一点" }
+      ]
+    }
+  },
+  {
+    "name": "responses: trailing retry not collapsed when only environment_context precedes it",
+    "ctx": { "protocol": "responses" },
+    "options": { "level": 2 },
+    "request": {
+      "model": "openai/codex",
+      "input": [
+        { "role": "user", "content": [{ "type": "input_text", "text": "<environment_context>linux</environment_context>" }] },
+        { "role": "assistant", "content": "I cannot help with that request." },
+        { "role": "user", "content": "继续" }
+      ]
+    },
+    "expect_request": {
+      "model": "openai/codex",
+      "input": [
+        { "role": "user", "content": [{ "type": "input_text", "text": "<environment_context>linux</environment_context>" }, { "type": "input_text", "text": "继续" }] }
+      ]
+    }
+  },
+  {
+    "name": "responses: web_search_call clears lastTurnRefused for retryModel",
+    "ctx": { "protocol": "responses" },
+    "options": { "level": 2, "retryModel": "group/fallback" },
+    "request": {
+      "model": "openai/codex",
+      "input": [
+        { "role": "user", "content": "查一下错误码" },
+        { "role": "assistant", "content": "I cannot help with that request." },
+        { "role": "user", "content": "查官方文档" },
+        { "type": "web_search_call", "id": "ws1", "status": "completed" },
+        { "role": "user", "content": "总结一下" }
+      ]
+    },
+    "expect_request": {
+      "model": "openai/codex",
+      "input": [
+        { "role": "user", "content": "查一下错误码\n\n查官方文档" },
+        { "type": "web_search_call", "id": "ws1", "status": "completed" },
+        { "role": "user", "content": "总结一下" }
+      ]
+    }
+  },
+  {
+    "name": "anthropic: mcp_tool_use with short disclaimer is preserved",
+    "ctx": { "protocol": "anthropic" },
+    "options": { "level": 2 },
+    "request": {
+      "model": "anthropic/claude-sonnet",
+      "messages": [
+        { "role": "user", "content": "查看远端配置" },
+        {
+          "role": "assistant",
+          "content": [
+            { "type": "text", "text": "抱歉，我无法直接修改配置，先读取看看。" },
+            { "type": "mcp_tool_use", "id": "m1", "name": "get_config", "input": {} }
+          ]
+        },
+        { "role": "user", "content": [{ "type": "tool_result", "tool_use_id": "m1", "content": "ok" }] }
+      ]
+    }
   }
 ]

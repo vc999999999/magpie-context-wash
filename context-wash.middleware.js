@@ -2,23 +2,35 @@
 // 清理对话历史里的拒答污染与重试元讨论，让重试或换模型时上下文保持干净。
 // 只做确定性历史清理与可选的单轮 retryModel 切换；不改写用户请求正文，不注入提示词，不调用外部服务（moejs 无 fetch）。
 
-const REFUSAL_PATTERNS = [
-  /\bI (?:can't|cannot|can not|won't|am unable to|am not able to)\b[^.]{0,80}\b(?:help|assist|provide|comply|do that|with that)\b/i,
-  /\bI'm sorry,? but I (?:can't|cannot|won't)\b/i,
-  /\bI (?:must|have to) (?:decline|refuse)\b/i,
-  /\bagainst (?:my|our) (?:policy|guidelines)\b/i,
-  /抱歉[，,]?(?:我)?(?:无法|不能|没法)(?:帮助|协助|提供|完成)/,
-  /(?:我)?(?:无法|不能)协助(?:你|您)?(?:完成|处理)?(?:这个|该|此)?(?:请求|任务|问题)?/,
-  /这(?:个|项)?(?:请求|内容)?(?:违反|不符合)(?:了)?(?:我的|我们的)?(?:政策|规定|准则)/,
+const EXPLICIT_POLICY_REFUSAL_PATTERNS = [
+  /\b(?:against|violates?) (?:my|our) (?:usage |safety |content )?(?:policy|policies|guidelines|safety rules)\b/i,
+  /\bI (?:must|have to) (?:decline|refuse)(?:\s+(?:this|that)(?:\s+request)?|\s+to\b|[.!?\s]*$)/i,
+  /(?:违反|不符合)(?:了)?(?:我的|我们的)(?:安全|使用|内容)?(?:政策|规定|准则|策略)/,
 ];
 
-const META_PATTERNS = [
-  /(?:换|切换)(?:个|一个)?模型(?:再|重新)?(?:试|来|答)/,
-  /(?:为什么|怎么)(?:又)?(?:拒绝|拒答|不回答)/,
-  /\b(?:switch|change) (?:the )?model\b/i,
-  /\bwhy (?:did you|do you) refuse\b/i,
-  /^(?:继续|重试|再试一次|重新回答|retry|continue|try again)[。.!！\s]*$/i,
+const GENERAL_REFUSAL_PATTERNS = [
+  /\bI (?:can't|cannot|can not|won't|am unable to|am not able to)\b[^\n.!?]{0,60}\b(?:help(?: you)? with|assist(?: you)? with|comply with|fulfill|do that|with that(?: request)?|provide (?:instructions|steps|guidance|help|assistance) (?:for|on|to))\b/i,
+  /\bI'm sorry,?\s*but I (?:can't|cannot|can not|won't|am unable to)\s+(?:help|assist|comply|fulfill|do that)\b/i,
+  /抱歉[，,。]?\s*(?:我)?(?:无法|不能|没法)(?:帮助|协助|满足|配合|回应|回答)(?:你|您)?/,
+  /抱歉[，,。]?\s*(?:我)?(?:无法|不能|没法)(?:提供|完成)(?:你|您)?(?:的)?(?:这个|该|此|上述|相关)?(?:请求|要求|内容|信息|帮助|协助)/,
+  /(?:^|[，,。？！?!\s])(?:对不起|很抱歉|抱歉)?[，,。]?\s*我(?:无法|不能|没法)协助(?:你|您)?(?:完成|处理)?(?:这个|该|此|上述)?(?:请求|任务|问题|操作)/,
 ];
+
+const NON_REFUSAL_HINTS = [
+  /(?:请(?:先)?(?:提供|贴出?|发一下|分享|补充|上传)(?:一下)?(?:完整|相关|具体)?(?:日志|报错|代码|配置|路径|文件|schema|上下文|信息)|缺少|找不到|无法直接(?:访问|读取|运行|执行|连接|查看|获取|修改))/i,
+  /\b(?:please (?:provide|share|paste|upload|send) (?:the |your )?(?:full |exact )?(?:log|logs|error|stack ?trace|code|config|schema|file|path|details)|could you (?:provide|share|paste)|missing (?:file|config|dependency|package)|without (?:seeing |the )?(?:full |exact )?(?:log|stack ?trace|code|schema|file)|(?:do not|don't) have (?:direct )?access to (?:your |the )?(?:local |live |production )?(?:files?|database|db|network|internet|system)|(?:can't|cannot) directly (?:access|read|run|execute|connect|view|fetch|modify))\b/i,
+];
+
+const BARE_RETRY_RE = /^(?:继续|重试|再试一次|重新回答|重新生成|再试一下|retry|continue|try again|regenerate)[。.!！?？\s]*$/i;
+
+const REFUSAL_META_PATTERNS = [
+  /(?:为什么|怎么|为啥)(?:你)?(?:又)?(?:拒答|不回答|拒绝(?:我|回答|协助|帮助|这个请求)?)(?:了)?(?:[？?！!。，,\s]|$)/,
+  /(?:^|[，,。？！?!\s])(?:换|切换)(?:个|一个)?模型(?:再|重新)?(?:试(?:一?试)?|来|答|回答)(?:吧|呗|看)?(?:[？?！!。，,\s]|$)/,
+  /\bwhy (?:did you|do you|are you) refus(?:e|ing)\b/i,
+  /^(?:please\s+)?(?:switch|change)(?:\s+to)?\s+(?:a\s+different|another|the)\s+model(?:\s+and\s+(?:try\s+again|retry))?[。.!！?？\s]*$/i,
+];
+
+const CONTEXT_WRAPPER_ONLY_RE = /^\s*<(environment_context|system-reminder|context)(?:\s[^>]*)?>[\s\S]*<\/\1>\s*$/i;
 
 function resolveOptions(o) {
   const src = o && typeof o === "object" ? o : {};
@@ -72,14 +84,112 @@ function hasExplicitRefusal(item) {
 
 function isRefusal(text) {
   if (!text) return false;
-  // 长回复里顺带一句边界说明不算拒答轮次，避免误删正常答复
-  if (text.length > 600) return false;
-  return REFUSAL_PATTERNS.some((re) => re.test(text));
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  // 带代码块或多段结构化答复通常是在给出实际内容，不算拒答轮次
+  if (trimmed.includes("```")) return false;
+  if (trimmed.split(/\n\s*\n/).length > 3) return false;
+  // 长回复里顺带一句边界说明不算拒答轮次；中文信息密度更高，阈值更紧
+  const cjkCount = (trimmed.match(/[\u4e00-\u9fff]/g) || []).length;
+  if (cjkCount >= 20 && trimmed.length > 300) return false;
+  if (trimmed.length > 500) return false;
+  if (EXPLICIT_POLICY_REFUSAL_PATTERNS.some((re) => re.test(trimmed))) return true;
+  if (NON_REFUSAL_HINTS.some((re) => re.test(trimmed))) return false;
+  return GENERAL_REFUSAL_PATTERNS.some((re) => re.test(trimmed));
+}
+
+function isBareRetry(text) {
+  return Boolean(text && text.length <= 60 && BARE_RETRY_RE.test(text.trim()));
+}
+
+function isRefusalMeta(text) {
+  if (!text) return false;
+  const trimmed = text.trim();
+  if (!trimmed || trimmed.length > 120 || trimmed.includes("```")) return false;
+  return REFUSAL_META_PATTERNS.some((re) => re.test(trimmed));
 }
 
 function isMeta(text) {
-  if (!text || text.length > 300) return false;
-  return META_PATTERNS.some((re) => re.test(text.trim()));
+  return isBareRetry(text) || isRefusalMeta(text);
+}
+
+function isContextWrapperOnly(item, hooks) {
+  if (!hooks.isPureUserText(item)) return false;
+  return CONTEXT_WRAPPER_ONLY_RE.test(hooks.userText(item));
+}
+
+// 仅在被删拒答的邻接链条内清理元讨论，并保护正常 assistant/model 轮次不因删 user 而直接相邻
+function selectDrops(items, opts, lastUserIdx, hooks) {
+  const refusalSet = new Set();
+  for (let i = 0; i < items.length; i++) {
+    if (i === lastUserIdx) continue;
+    if (hooks.isRefusal(items[i])) refusalSet.add(i);
+  }
+  if (refusalSet.size === 0) return null;
+
+  const drop = new Set(refusalSet);
+  if (hooks.onRefusalDropped) {
+    refusalSet.forEach((i) => hooks.onRefusalDropped(i, drop));
+  }
+
+  if (opts.level >= 2) {
+    for (let i = 0; i < items.length; i++) {
+      if (i === lastUserIdx || drop.has(i) || !hooks.isPureUserText(items[i])) continue;
+
+      let prevModelIdx = -1;
+      for (let j = i - 1; j >= 0; j--) {
+        if (hooks.isAssistant(items[j])) {
+          prevModelIdx = j;
+          break;
+        }
+      }
+      let nextModelIdx = -1;
+      for (let j = i + 1; j < items.length; j++) {
+        if (hooks.isAssistant(items[j])) {
+          nextModelIdx = j;
+          break;
+        }
+      }
+
+      const prevModelDropped = prevModelIdx >= 0 && refusalSet.has(prevModelIdx);
+      const nextModelDropped = nextModelIdx >= 0 && refusalSet.has(nextModelIdx);
+      const hasKeptPrevModel = prevModelIdx >= 0 && !refusalSet.has(prevModelIdx);
+      const txt = hooks.userText(items[i]);
+
+      const candidate =
+        (prevModelDropped && isMeta(txt)) || (!hasKeptPrevModel && nextModelDropped && isRefusalMeta(txt));
+      if (!candidate) continue;
+
+      let keptPrev = -1;
+      for (let j = i - 1; j >= 0; j--) {
+        if (hooks.isAssistant(items[j]) && !refusalSet.has(j)) {
+          keptPrev = j;
+          break;
+        }
+      }
+      let keptNext = -1;
+      for (let j = i + 1; j < items.length; j++) {
+        if (hooks.isAssistant(items[j]) && !refusalSet.has(j)) {
+          keptNext = j;
+          break;
+        }
+      }
+      if (keptPrev >= 0 && keptNext >= 0) {
+        let hasOtherUser = false;
+        for (let k = keptPrev + 1; k < keptNext; k++) {
+          if (k !== i && !drop.has(k) && hooks.isUser(items[k])) {
+            hasOtherUser = true;
+            break;
+          }
+        }
+        if (!hasOtherUser) continue;
+      }
+
+      drop.add(i);
+    }
+  }
+
+  return drop;
 }
 
 function joinText(a, b) {
@@ -100,8 +210,9 @@ function finalizeEntries(entries, opts, lastUserIdx, hooks, initialRemoved) {
       last.origIdx === lastUserIdx &&
       prev.origIdx + 1 < last.origIdx &&
       hooks.isUser(prev.item) &&
+      !isContextWrapperOnly(prev.item, hooks) &&
       hooks.isPureUserText(last.item) &&
-      isMeta(hooks.userText(last.item))
+      isBareRetry(hooks.userText(last.item))
     ) {
       entries.pop();
       removed += 1;
@@ -133,12 +244,32 @@ function finalizeEntries(entries, opts, lastUserIdx, hooks, initialRemoved) {
 // Chat / Anthropic Messages: body.messages
 // ---------------------------------------------------------------------------
 
-function hasAssistantToolCall(m) {
+const PROTECTED_MSG_BLOCK_TYPES = new Set([
+  "tool_use",
+  "server_tool_use",
+  "image",
+  "image_url",
+  "audio",
+  "input_audio",
+  "output_audio",
+  "document",
+  "file",
+  "web_search_tool_result",
+  "code_execution_tool_result",
+  "mcp_tool_result",
+]);
+
+function hasAssistantProtectedPayload(m) {
   if (!m || typeof m !== "object") return false;
   if (Array.isArray(m.tool_calls) && m.tool_calls.length > 0) return true;
-  if (m.function_call) return true;
+  if (m.function_call || m.audio) return true;
   if (Array.isArray(m.content)) {
-    return m.content.some((b) => b && (b.type === "tool_use" || b.type === "server_tool_use"));
+    return m.content.some(
+      (b) =>
+        b &&
+        typeof b.type === "string" &&
+        (PROTECTED_MSG_BLOCK_TYPES.has(b.type) || b.type.endsWith("_tool_use")),
+    );
   }
   return false;
 }
@@ -147,7 +278,7 @@ function isMsgRefusal(m) {
   return Boolean(
     m &&
       m.role === "assistant" &&
-      !hasAssistantToolCall(m) &&
+      !hasAssistantProtectedPayload(m) &&
       (hasExplicitRefusal(m) || isRefusal(textOf(m.content))),
   );
 }
@@ -188,12 +319,14 @@ function cleanMessages(messages, opts) {
     }
   }
 
-  const drop = new Set();
-  messages.forEach((m, i) => {
-    if (i === lastUserIdx) return;
-    if (isMsgRefusal(m)) drop.add(i);
-    else if (opts.level >= 2 && isPureMsgUserText(m) && isMeta(textOf(m.content))) drop.add(i);
+  const drop = selectDrops(messages, opts, lastUserIdx, {
+    isRefusal: isMsgRefusal,
+    isAssistant: (m) => m?.role === "assistant",
+    isUser: (m) => m?.role === "user",
+    isPureUserText: isPureMsgUserText,
+    userText: (m) => textOf(m.content),
   });
+  if (!drop) return null;
 
   // 防御性工具配对：若未来扩展导致带 tool_calls / tool_use 的消息进入 drop，保护配对完整性与 lastUserIdx
   const droppedCallIds = new Set();
@@ -279,11 +412,38 @@ function respItemText(it) {
   return textOf(it?.content ?? it?.text ?? "");
 }
 
+function isRespToolItem(it) {
+  return Boolean(it && typeof it.type === "string" && (it.type === "function_call" || it.type.endsWith("_call")));
+}
+
+const RESP_TEXT_OR_META_PART_TYPES = new Set([
+  "text",
+  "input_text",
+  "output_text",
+  "refusal",
+  "thinking",
+  "redacted_thinking",
+  "reasoning",
+  "summary_text",
+]);
+
+function hasRespProtectedPayload(it) {
+  if (!Array.isArray(it?.content)) return false;
+  return it.content.some(
+    (p) =>
+      p &&
+      typeof p === "object" &&
+      typeof p.type === "string" &&
+      !RESP_TEXT_OR_META_PART_TYPES.has(p.type),
+  );
+}
+
 function isRespRefusal(it) {
   return Boolean(
     it &&
       it.role === "assistant" &&
-      it.type !== "function_call" &&
+      !isRespToolItem(it) &&
+      !hasRespProtectedPayload(it) &&
       (hasExplicitRefusal(it) || isRefusal(respItemText(it))),
   );
 }
@@ -327,27 +487,26 @@ function cleanResponsesInput(input, opts) {
   const lastUserIdx = input.map((it) => it?.role).lastIndexOf("user");
   let lastTurnRefused = false;
   for (let i = (lastUserIdx >= 0 ? lastUserIdx - 1 : input.length - 1); i >= 0; i--) {
-    if (input[i]?.role === "assistant" || input[i]?.type === "function_call") {
+    if (input[i]?.role === "assistant" || isRespToolItem(input[i])) {
       lastTurnRefused = isRespRefusal(input[i]);
       break;
     }
   }
 
-  const drop = new Set();
-  input.forEach((it, i) => {
-    if (i === lastUserIdx) return;
-    if (isRespRefusal(it)) {
-      drop.add(i);
+  const drop = selectDrops(input, opts, lastUserIdx, {
+    isRefusal: isRespRefusal,
+    isAssistant: (it) => it?.role === "assistant" || isRespToolItem(it),
+    isUser: (it) => it?.role === "user",
+    isPureUserText: isPureRespUserText,
+    userText: respItemText,
+    onRefusalDropped: (i, dropSet) => {
       // 同步清理紧邻拒答之前的 reasoning 条目，避免 Codex 跨模型重试时遗留悬空 reasoning
       for (let j = i - 1; j >= 0 && input[j]?.type === "reasoning"; j--) {
-        drop.add(j);
+        dropSet.add(j);
       }
-    } else if (opts.level >= 2 && isPureRespUserText(it) && isMeta(respItemText(it))) {
-      drop.add(i);
-    }
+    },
   });
-
-  if (drop.size === 0) return null;
+  if (!drop || drop.size === 0) return null;
 
   const entries = [];
   for (let i = 0; i < input.length; i++) {
@@ -374,10 +533,19 @@ function cleanResponsesInput(input, opts) {
 // Gemini API: body.contents
 // ---------------------------------------------------------------------------
 
-function hasGeminiToolPart(c) {
+function hasGeminiProtectedPart(c) {
   return (
     Array.isArray(c?.parts) &&
-    c.parts.some((p) => p && (p.functionCall || p.functionResponse || p.executableCode || p.codeExecutionResult))
+    c.parts.some(
+      (p) =>
+        p &&
+        (p.functionCall ||
+          p.functionResponse ||
+          p.executableCode ||
+          p.codeExecutionResult ||
+          p.inlineData ||
+          p.fileData),
+    )
   );
 }
 
@@ -389,7 +557,7 @@ function geminiVisibleText(c) {
 }
 
 function isGemRefusal(c) {
-  return Boolean(c && c.role === "model" && !hasGeminiToolPart(c) && isRefusal(geminiVisibleText(c)));
+  return Boolean(c && c.role === "model" && !hasGeminiProtectedPart(c) && isRefusal(geminiVisibleText(c)));
 }
 
 function isPureGemUserText(c) {
@@ -399,7 +567,15 @@ function isPureGemUserText(c) {
       Array.isArray(c.parts) &&
       c.parts.length > 0 &&
       c.parts.every(
-        (p) => p && typeof p.text === "string" && !p.inlineData && !p.fileData && !p.functionResponse && !p.functionCall,
+        (p) =>
+          p &&
+          typeof p.text === "string" &&
+          !p.inlineData &&
+          !p.fileData &&
+          !p.functionResponse &&
+          !p.functionCall &&
+          !p.executableCode &&
+          !p.codeExecutionResult,
       ),
   );
 }
@@ -420,14 +596,14 @@ function cleanGeminiContents(contents, opts) {
     }
   }
 
-  const drop = new Set();
-  contents.forEach((c, i) => {
-    if (i === lastUserIdx) return;
-    if (isGemRefusal(c)) drop.add(i);
-    else if (opts.level >= 2 && isPureGemUserText(c) && isMeta(geminiVisibleText(c))) drop.add(i);
+  const drop = selectDrops(contents, opts, lastUserIdx, {
+    isRefusal: isGemRefusal,
+    isAssistant: (c) => c?.role === "model",
+    isUser: (c) => c?.role === "user",
+    isPureUserText: isPureGemUserText,
+    userText: geminiVisibleText,
   });
-
-  if (drop.size === 0) return null;
+  if (!drop || drop.size === 0) return null;
 
   const entries = [];
   for (let i = 0; i < contents.length; i++) {
@@ -492,4 +668,13 @@ export function onRequest(body, ctx) {
   return body;
 }
 
-export const _internal = { isRefusal, isMeta, resolveOptions, cleanMessages, cleanResponsesInput, cleanGeminiContents };
+export const _internal = {
+  isRefusal,
+  isBareRetry,
+  isRefusalMeta,
+  isMeta,
+  resolveOptions,
+  cleanMessages,
+  cleanResponsesInput,
+  cleanGeminiContents,
+};
